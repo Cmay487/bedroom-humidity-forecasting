@@ -38,7 +38,7 @@ class TimeSeriesTests:
         print(self.result)
     def kpss_test(self):
 
-        print("Results of KPSS Test:")
+        print("Results of KPSS Test:\n")
 
         kpsstest = kpss(self.df, regression="c", nlags="auto", result_object=True)
         self.result = pd.Series(
@@ -56,6 +56,7 @@ class TimeSeriesTests:
         print(self.result)
     def kt_test(self):
 
+        print("Results of Kendall-Tau Test:\n")
         # split into time series and y
         x = self.df.index
         y = self.df['Humidity']
@@ -71,6 +72,26 @@ class TimeSeriesTests:
                 'pvalue'
             ]
         )
+
+        print(self.result)
+    def pymankendall_test(self):
+
+        print("Results of Mann-Kendall Test:\n")
+        pmRes = mk.original_test(self.df,self.alpha)
+
+        # return results
+        self.result = pd.Series(
+            [pmRes.trend,pmRes.h,pmRes.slope,pmRes.intercept],
+            index=[
+                'trend',
+                'h',
+                'slope',
+                'intercept'
+            ]
+        )
+
+        print(self.result)
+
         
 
 
