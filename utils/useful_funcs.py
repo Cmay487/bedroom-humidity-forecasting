@@ -25,8 +25,7 @@ from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
 # Decomposition
 from statsmodels.tsa.seasonal import seasonal_decompose, STL
 
-# Stationarity tests
-from statsmodels.tsa.stattools import adfuller, kpss
+
 
 
 
@@ -190,74 +189,3 @@ def model_vs_reality(model:object, target:str, sample_size:int=1000) -> None:
         )
 
 
-def stationary_test(df:pd.DataFrame, alpha:float, test:str) -> None:
-    """
-    Test whether a time-series sample is stationary using the Augmented Dickey-Fuller test.
-
-    Args:
-        df (pd.DataFrame): Time-series data to test for stationarity.
-        alpha (float): Significance level used to interpret the test result.
-            Must be less than or equal to 0.1.
-
-    Returns:
-        None: Prints the ADF test p-value and stationarity conclusion.
-    """
-    
-    sample_copy = df.copy()
-
-    # in case i forget about the alpha!
-    if alpha > 0.1:
-        raise ValueError("Please select a alpha <= 0.1")
-
-    # in case I spell the test incorrectly
-    if test not in ['ADF','KPSS']:
-        raise ValueError("Please select the correct test -> ADF or KPSS")
-    
-
-    if test == "ADF":
-        result = adf_test(sample_copy)
-    else:
-        result = kpss_test(sample_copy)
-    p = result['p-value']
-
-    if p <= alpha:
-        print("\nReject the Null Hypothesis.")
-    else:
-        print("\nUnable to reject the Null Hypothesis as there is little evidence to do so.")
-
-def adf_test(timeseries):
-    print("Results of Dickey-Fuller Test:")
-    dftest = adfuller(timeseries, autolag="AIC", result_object=True)
-
-    dfoutput = pd.Series(
-        [dftest.statistic, dftest.pvalue, dftest.lags, int(dftest.nobs)],
-        index=[
-            "Test Statistic",
-            "p-value",
-            "#Lags Used",
-            "Number of Observations Used",
-        ],
-    )
-
-    for key, value in dftest.critical_values.items():
-        dfoutput[f"Critical Value ({key})"] = value
-    print(dfoutput)
-
-    return dfoutput
-
-#
-def kpss_test(timeseries):
-
-    print("Results of KPSS Test:")
-
-    kpsstest = kpss(timeseries, regression="c", nlags="auto", result_object=True)
-    kpss_output = pd.Series(
-        [kpsstest.statistic, kpsstest.pvalue, kpsstest.lags], index=["Test Statistic", "p-value", "Lags Used"]
-    )
-
-    for key, value in kpsstest.critical_values.items():
-        kpss_output[f"Critical Value ({key})"] = value
-
-    print(kpss_output)
-
-    return kpss_output
