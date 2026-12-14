@@ -1,5 +1,7 @@
 import pandas as pd
-from sklearn.model_selection import train_test_split
+import numpy as np
+from sklearn.model_selection import train_test_split, TimeSeriesSplit
+
 
 def train_val_test_split(df:pd.DataFrame) -> dict:
     """
@@ -57,8 +59,16 @@ def train_val_test_split(df:pd.DataFrame) -> dict:
 
     return out_dict
 
+def create_results_df(fold:int, actual_data:pd.DataFrame, prediction:pd.DataFrame):
+    # create a cf
+    fold_df = pd.DataFrame({
+            "fold": fold,
+            "actual": actual_data.to_numpy(),
+            "prediction": prediction,
+        }, index=actual_data.index)
 
+    # calculate the residuals
+    fold_df["residual"] = fold_df["actual"] - fold_df["prediction"]
 
-
-    
+    return fold_df
 
