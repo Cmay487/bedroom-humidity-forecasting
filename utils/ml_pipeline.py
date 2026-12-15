@@ -127,7 +127,7 @@ def ts_cross_validation(
         fold_model.fit(_x_train_, _y_train_)
 
         predictions, scores = get_predictions_and_scores(
-            fold_model, _x_train_, _x_test_, _y_train_, _y_test_
+            fold_model, _x_test_, _y_test_
         )
 
         model_analysis = create_model_analysis(model_analysis, fold, scores)

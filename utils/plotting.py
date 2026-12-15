@@ -288,6 +288,7 @@ def plot_relationships(
     save_image(saved_name, fig)
 
 
+
 def save_image(file_name:str, fig:object):
     
     fig.savefig(f"plots/{file_name}.png", dpi=300, bbox_inches="tight")
