@@ -59,8 +59,8 @@ def train_val_test_split(df:pd.DataFrame) -> dict:
 
     return out_dict
 
-def create_results_df(fold:int, actual_data:pd.DataFrame, prediction:pd.DataFrame):
-    # create a cf
+def create_results_df(fold:int, actual_data:pd.DataFrame, prediction:pd.DataFrame) -> pd.DataFrame:
+    # create a df
     fold_df = pd.DataFrame({
             "fold": fold,
             "actual": actual_data.to_numpy(),
@@ -72,3 +72,13 @@ def create_results_df(fold:int, actual_data:pd.DataFrame, prediction:pd.DataFram
 
     return fold_df
 
+def create_model_analysis_df(fold:int, r2:float, mse: float) -> pd.DataFrame:
+    # create a df
+    fold_df = pd.DataFrame({
+            "fold": fold,
+            "r2": r2,
+            "mse": mse,
+            "rmse":np.sqrt(mse)
+        })
+
+    return fold_df
