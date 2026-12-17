@@ -233,15 +233,47 @@ def create_model_analysis(
     return model_analysis
 
 
-def scale_the_data(train:pd.DataFrame, val:pd.DataFrame, test:pd.DataFrame) -> tuple:
+def scale_the_data(
+        train:pd.DataFrame, 
+        val:pd.DataFrame, 
+        test:pd.DataFrame,
+        transform_x=True
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, StandardScaler]:
+
+    # convert text into int
+    if transform_x:
+        scaled_train, scaled_val, scaled_test = (
+        sensor_status_transformation(train),sensor_status_transformation(val), sensor_status_transformation(test)
+        )
+
+    # initiate the scaler
     sc = StandardScaler()
-    scaled_train = sc.fit_transform(train.values.reshape(-1,1))
-    scaled_val = sc.transform(val.values.reshape(-1,1))
-    scaled_test = sc.transform(val.values.reshape(-1,1))
+    
+    # fit and transform train set
+    scaled_train = sc.fit_transform(train)
+    columns = sc.feature_names_in_
+
+    # apply to val and test
+    scaled_val = sc.transform(val)
+    scaled_test = sc.transform(test)
+
+    # preserve data
+    scaled_train_out = preserve_data_columns(scaled_train,columns,train.index)
+    scaled_val_out = preserve_data_columns(scaled_val,columns,val.index)
+    scaled_test_out = preserve_data_columns(scaled_test,columns,test.index)
+        
 
     return (
-        scaled_train, scaled_val, scaled_test, sc
+        scaled_train_out, scaled_val_out, scaled_test_out, sc
     )
+
+def preserve_data_columns(data:pd.DataFrame, columns:list[str], index:pd.Series) -> pd.DataFrame:
+    scaled_data = pd.DataFrame(
+        data,
+        columns=columns,
+        index=index
+    )
+    return scaled_data
 
 def sensor_status_transformation(data:pd.DataFrame):
     # change the data type of sensor status into 1 and 0
