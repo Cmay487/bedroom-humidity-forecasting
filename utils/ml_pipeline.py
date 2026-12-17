@@ -135,7 +135,7 @@ def ts_cross_validation(
 
     time_series_analysis_df = pd.concat(time_series_analysis)
     model_analysis_df = pd.DataFrame(model_analysis).set_index("fold")
-    return time_series_analysis_df, model_analysis_df
+    return time_series_analysis_df, model_analysis_df, fold_model
 
 
 def get_predictions_and_scores(
