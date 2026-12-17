@@ -4,34 +4,153 @@ from sklearn.base import BaseEstimator, clone # to clone incoming models in our 
 
 
 class DirModel:
-    def __init__(self, model: BaseEstimator, **kwargs):
+    def __init__(self, model: BaseEstimator, intervals:int=15, **kwargs):
 
         # take a copy of our blank model
         self.model = clone(model)
-        self.models = dict()
+        self.out_dict = dict()
+        self.intervals = intervals
 
         # extract train and test
         self.x_train = kwargs.get("x_train")
         self.y_train = kwargs.get("y_train")
+     #    self.x_val = kwargs.get("x_val")
+     #    self.y_val = kwargs.get("y_val")
+     #    self.x_test = kwargs.get("x_test")
+     #    self.y_test = kwargs.get("y_test")
 
+        # establish if we are running cv
+        self.cv = kwargs.get("cross_validation", False) # true/false
+
+        # add catch when train is not provided 
+        if self.x_train is None or self.y_train is None:
+          raise ValueError("x_train and y_train must be provided")
 
     def create_intervals(self):
         # train n models on different intervals of the data
-        for interval in range(1,16): # 15 mins
+        for interval in range(1,self.intervals+1): # 15 mins
 
             # filter data to interval
             interval_x_train = self.x_train.resample(f"{interval}min").first()
             interval_y_train = self.y_train.resample(f"{interval}min").first()
 
             # engineer the lagged features
-            interval_x_train = self.feature_engineering(interval_x_train,interval_y_train,interval)
+            interval_x_train,interval_y_train = self.feature_engineering(
+                 interval_x_train,interval_y_train,interval
+                 )
 
             # store the models
-            self.train_and_save(interval_x_train,interval_y_train,interval)
+            if self.cv:
+                 self.run_cv_and_save(interval_x_train,interval_y_train,interval)
+            else:
+                 self.train_and_save(interval_x_train,interval_y_train,interval)
 
-            # show results
-            print("Models created:", len(self.models))
-                
+        if self.cv:
+             self.show_cv_results()   
+    def run_cv_and_save(
+              self, 
+              interval_x_train:pd.DataFrame,
+              interval_y_train:pd.Series,
+              interval:int 
+              ):
+
+          # create feature list
+          features = interval_x_train.columns.to_list()
+
+          # run cv created earlier!
+          results_df, model_analysis_df, model = ts_cross_validation(
+               interval_x_train, 
+               interval_y_train, 
+               self.model, 
+               features
+               )
+
+          # save results
+          self.out_dict[f"interval_{interval}"] = {
+               "DT":model, 
+               "time_series_results":results_df,
+               "model_results":model_analysis_df,
+               "x":interval_x_train,
+               "y":interval_y_train,
+               "features":features
+               } 
+
+    def show_cv_results(self):
+          results_df = self.extract_cv_results_from_dict()
+
+          palette = sns.color_palette("muted", 15)
+
+          fig, axes = plt.subplots(
+                    nrows=2,
+                    ncols=1,
+                    figsize=(12, 6),
+                    sharex=True,
+                    gridspec_kw={'hspace': 0.15}
+               )
+
+          # plots
+          sns.lineplot(
+               data=model_analysis_df,
+               x='fold',
+               y='r2',
+               hue=model_analysis_df.index, 
+               palette=palette,
+               marker='o',
+               ax=axes[0]
+          )
+
+          sns.lineplot(
+               data=model_analysis_df, 
+               x='fold', 
+               y='rmse',
+               hue=model_analysis_df.index, 
+               palette=palette,
+               marker='o',
+               ax=axes[1]
+          )
+
+          # make final adjustments to plots
+          self.adjust_the_plots(axes)
+
+
+    def extract_cv_results_from_dict(self) -> pd.DataFrame:
+          # Combine model results into a single DataFrame
+          model_analysis_df = pd.concat(
+          {
+               name: model['model_results']
+               for name, model in self.out_dict.items()
+          },
+          names=['model', 'fold']
+          ).reset_index(level='fold')
+
+          return model_analysis_df
+    
+    def adjust_the_plots(self,axes:object):
+          
+          # set title
+          plt.suptitle('Humidity Forecast Results');
+          axes[0].ticklabel_format(style='plain', axis='y', useOffset=False)
+          # adjust the legend to 1 legend and 
+          # adjust the y-labels
+          for i, ax in enumerate(axes):
+               if i == 0:
+                    # set y labels
+                    ax.set_ylabel('R2');
+                    ax.legend(
+                         title='Model',
+                         bbox_to_anchor=(1.02, 1),
+                         loc='upper left',
+                         borderaxespad=0
+                    )
+               elif ax.get_legend() is not None:
+                    ax.set_ylabel('RMSE');
+                    ax.get_legend().remove()
+                    ax.set_xlabel('Fold');
+
+          sns.despine()
+          plt.subplots_adjust(right=0.82)
+          plt.tight_layout()   
+         
     def train_and_save(
               self,
               interval_x_train:pd.DataFrame,
@@ -44,60 +163,67 @@ class DirModel:
             # fit the blank model to the data
             model.fit(interval_x_train, interval_y_train)
 
+            features = interval_x_train.columns.to_list()
             # save to dict
-            self.models[f'{interval}_interval_model'] = model
-            
+            self.out_dict[f'{interval}_interval_model'] = {
+                 "model": model,
+                 "X": interval_x_train,
+                 "y": interval_y_train,
+                 "features":features
+          }
 
     def feature_engineering(
               self, 
               interval_x_train:pd.DataFrame, 
               interval_y_train:pd.Series,
               interval:int
-              ):
+              ) -> tuple[pd.DataFrame,pd.DataFrame]:
 
         #create lagged features that are appropriate to intervalled samples
-        interval_x_train[f'lagged_{interval}_min_humidity'] = interval_y_train.shift(interval).bfill()
+        shift_val = 1
+        interval_x_train[f'lagged_{interval}_mins_humidity'] = interval_y_train.shift(shift_val)
 
-        interval_x_train[f'lagged_{interval}_min_humidity_mean'] = (
+        interval_x_train[f'lagged_{interval}_min_rolling_mean'] = (
              interval_y_train
-             .shift(interval)
+             .shift(shift_val)
              .rolling(5)
              .mean()
-             .bfill()
         )
 
-        interval_x_train[f'lagged_{interval}_min_rolling_median'] = (
+        interval_x_train[f'lagged_{interval}_mins_rolling_median'] = (
              interval_y_train
-             .shift(interval)
+             .shift(shift_val)
              .rolling(5)
              .median()
-             .bfill()
         )
 
-        interval_x_train[f'lagged_{interval}_min_rolling_min'] = (
+        interval_x_train[f'lagged_{interval}_mins_rolling_min'] = (
              interval_y_train
-             .shift(interval)
+             .shift(shift_val)
              .rolling(5)
              .min()
-             .bfill()
         )
 
-        interval_x_train[f'lagged_{interval}_min_rolling_max'] = (
+        interval_x_train[f'lagged_{interval}_mins_rolling_max'] = (
              interval_y_train
-             .shift(interval)
+             .shift(shift_val)
              .rolling(5)
              .max()
-             .bfill()
         )
+        # I have a lot of data so dropping a small section will likely pose little probblems!
+        # Remove rows with incomplete features, keeping X and y aligned
+        valid_idx = interval_x_train.dropna().index.intersection(
+               interval_y_train.dropna().index
+          )
 
-        return interval_x_train
+        return (
+             interval_x_train.loc[valid_idx].copy(), interval_y_train.loc[valid_idx].copy()
+        )
 
     def create_multi_step_forecast(self) -> dict:
          self.create_intervals()
-         print(self.models.items())
-         return self.models
-
+          
+         # show results
+         print("Models created:", len(self.out_dict))
          
-
-
-
+         return self.out_dict
