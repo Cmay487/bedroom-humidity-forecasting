@@ -7,7 +7,29 @@ from utils.ml_pipeline import ts_cross_validation
 from utils.config import title_params
 
 class DirModel:
+    """Train and cross-validate a model for multiple resampling intervals.
+
+    The class creates one model for each interval from 1 to ``intervals`` minutes.
+    It can either fit each model directly or run time-series cross-validation.
+    """
+
     def __init__(self, model: BaseEstimator, intervals:int=15, **kwargs):
+        """Initialize the directory model wrapper.
+
+        Args:
+            model: Scikit-learn compatible estimator used as the base model.
+                It is cloned so the supplied estimator remains unchanged.
+            intervals: Number of interval models to create, in minutes. The range
+                includes 1 minute through this value.
+            **kwargs: Optional keyword arguments:
+                x_train: Training features with a datetime index.
+                y_train: Training target with a datetime index.
+                cross_validation: Whether to run time-series cross-validation.
+                cv_stats: Whether to calculate and return summary statistics.
+
+        Raises:
+            ValueError: If ``x_train`` or ``y_train`` is not provided.
+        """
 
         # take a copy of our blank model
         self.model = clone(model)
@@ -31,6 +53,15 @@ class DirModel:
           raise ValueError("x_train and y_train must be provided")
 
     def create_intervals(self):
+        """Create and store a model for every configured interval.
+
+        Args:
+            None.
+
+        Returns:
+            None. Models and results are stored in ``self.out_dict``.
+        """
+
         # train n models on different intervals of the data
         for interval in range(1,self.intervals+1): # 15 mins
 
@@ -57,6 +88,16 @@ class DirModel:
               interval_y_train:pd.Series,
               interval:int 
               ):
+          """Run cross-validation for one interval and save its results.
+
+          Args:
+              interval_x_train: Resampled training features for this interval.
+              interval_y_train: Resampled training target for this interval.
+              interval: Interval length, in minutes.
+
+          Returns:
+              None. Cross-validation artifacts are stored in ``self.out_dict``.
+          """
 
           # create feature list
           features = interval_x_train.columns.to_list()
@@ -80,6 +121,15 @@ class DirModel:
                } 
 
     def show_cv_results(self):
+          """Plot R-squared, RMSE, and MAPE across cross-validation folds.
+
+          Args:
+              None.
+
+          Returns:
+              None. Displays a Matplotlib figure and line plots.
+          """
+
           results_df = self.extract_cv_results_from_dict()
 
           palette = sns.color_palette("muted", 15)
@@ -110,6 +160,16 @@ class DirModel:
 
 
     def extract_cv_results_from_dict(self) -> pd.DataFrame:
+          """Combine model-analysis results from all intervals into one DataFrame.
+
+          Args:
+              None.
+
+          Returns:
+              A DataFrame containing cross-validation fold results for every
+              interval. The index identifies each model interval.
+          """
+
           # Combine model results into a single DataFrame
           model_analysis_df = pd.concat(
           {
@@ -122,6 +182,14 @@ class DirModel:
           return model_analysis_df
 
     def adjust_the_plots(self,axes:object):
+          """Apply titles, labels, legends, and layout to the CV plots.
+
+          Args:
+              axes: Matplotlib axes for the R-squared, RMSE, and MAPE plots.
+
+          Returns:
+              None. Updates the supplied axes and current Matplotlib figure.
+          """
           
           # set title
           plt.suptitle(
@@ -158,6 +226,17 @@ class DirModel:
               interval_y_train:pd.Series, 
               interval:int
               ):
+            """Fit a fresh model for one interval and save it with its data.
+
+            Args:
+                interval_x_train: Resampled training features for this interval.
+                interval_y_train: Resampled training target for this interval.
+                interval: Interval length, in minutes.
+
+            Returns:
+                None. The fitted model and training data are stored in
+                ``self.out_dict``.
+            """
             
             # Create a fresh model for this interval
             model = clone(self.model)
@@ -179,7 +258,18 @@ class DirModel:
               interval_x_train:pd.DataFrame, 
               interval_y_train:pd.Series,
               interval:int
-              ) -> tuple[pd.DataFrame,pd.DataFrame]:
+              ) -> tuple[pd.DataFrame,pd.Series]:
+        """Create lag and rolling humidity features for one interval.
+
+        Args:
+            interval_x_train: Resampled feature DataFrame for this interval.
+            interval_y_train: Resampled humidity target Series for this interval.
+            interval: Interval length, in minutes, used in generated column names.
+
+        Returns:
+            A tuple containing the feature DataFrame and target Series with
+            incomplete rows removed and indexes kept aligned.
+        """
 
         #create lagged features that are appropriate to intervalled samples
         shift_val = 1
@@ -223,6 +313,16 @@ class DirModel:
         )
     
     def get_cv_stats(self):
+        """Calculate summary statistics for each cross-validation score.
+
+        Args:
+            None.
+
+        Returns:
+            None. Mean, standard deviation, minimum, and maximum values are
+            stored in ``self.stats_dict`` for RMSE, R-squared, and MAPE.
+        """
+
         results_df = self.extract_cv_results_from_dict()
         # print the stats of the fold
         for score in ['rmse', 'r2','mape']:
@@ -238,12 +338,24 @@ class DirModel:
             self.stats_dict[score] = stats_results
            
     def create_multi_step_forecast(self) -> dict:
+         """Create all interval models and optionally return CV statistics.
+
+         Args:
+             None.
+
+         Returns:
+             When CV statistics are requested, a tuple is returned containing
+             ``(out_dict, stats_dict)``. Otherwise, only ``out_dict`` is returned.
+             ``out_dict`` contains the fitted models or cross-validation results
+             for each interval.
+         """
+
          # run the interval training for multi-step forecasting
          self.create_intervals()
           
          # show results
          print("Models created:", len(self.out_dict))
-         if self.get_cv_stats:
+         if self.cv_stats:
               # calculate the fold stats
               self.get_cv_stats()
 
