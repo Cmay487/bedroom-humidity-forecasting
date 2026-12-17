@@ -1,0 +1,95 @@
+import pandas as pd
+import numpy as np
+from sklearn.base import BaseEstimator, clone # to clone incoming models in our functions
+
+
+class DirModelling:
+    def __init__(self, model: BaseEstimator, **kwargs):
+
+        # take a copy of our blank model
+        self.model = clone(model)
+
+        # extract train and test
+        self.x_train = kwargs.get("x_train")
+        self.y_train = kwargs.get("y_train")
+
+
+    def create_intervals(self):
+        # train n models on different intervals of the data
+        self.models = dict()
+        for interval in range(1,16): # 15 mins
+            # filter data to interval
+            interval_x_train = self.x_train.resample(f"{interval}min").copy()
+            interval_y_train = self.y_train.resample(f"{interval}min").copy()
+
+            # engineer the lagged features
+            interval_x_train = self.feature_engineering(interval_x_train,interval_y_train)
+
+            # store the models
+            self.train_and_save(interval_x_train,interval_y_train,interval)
+
+
+    def train_and_save(
+              self,
+              interval_x_train:pd.DataFrame,
+              interval_y_train:pd.Series, 
+              interval:int
+              ):
+            # fit the blank model to the data
+            self.model.fit(interval_x_train, interval_y_train)
+
+            # save to dict
+            self.models[f'{interval}_interval_model'] = self.model
+
+    def feature_engineering(
+              self, 
+              interval_x_train:pd.DataFrame, 
+              interval_y_train:pd.Series,
+              interval:int
+              ):
+
+        #create lagged features that are appropriate to intervalled samples
+        interval_x_train[f'lagged_{interval}_min_humidity'] = interval_y_train.shift(interval).bfill()
+
+        interval_x_train[f'lagged_{interval}_min_humidity_mean'] = (
+             interval_y_train
+             .shift(interval)
+             .rolling(5)
+             .mean()
+             .bfill()
+        )
+
+        interval_x_train[f'lagged_{interval}_min_rolling_median'] = (
+             interval_y_train
+             .shift(interval)
+             .rolling(5)
+             .median()
+             .bfill()
+        )
+
+        interval_x_train[f'lagged_{interval}_min_rolling_min'] = (
+             interval_y_train
+             .shift(interval)
+             .rolling(5)
+             .min()
+             .bfill()
+        )
+
+        interval_x_train[f'lagged_{interval}_min_rolling_max'] = (
+             interval_y_train
+             .shift(interval)
+             .rolling(5)
+             .max()
+             .bfill()
+        )
+
+        return interval_x_train
+
+    def create_multi_step_forecast(self) -> dict:
+         self.create_intervals()
+         return self.models
+
+         
+
+
+
