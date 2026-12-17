@@ -3,11 +3,12 @@ import numpy as np
 from sklearn.base import BaseEstimator, clone # to clone incoming models in our functions
 
 
-class DirModelling:
+class DirModel:
     def __init__(self, model: BaseEstimator, **kwargs):
 
         # take a copy of our blank model
         self.model = clone(model)
+        self.models = dict()
 
         # extract train and test
         self.x_train = kwargs.get("x_train")
@@ -16,30 +17,36 @@ class DirModelling:
 
     def create_intervals(self):
         # train n models on different intervals of the data
-        self.models = dict()
         for interval in range(1,16): # 15 mins
+
             # filter data to interval
-            interval_x_train = self.x_train.resample(f"{interval}min").copy()
-            interval_y_train = self.y_train.resample(f"{interval}min").copy()
+            interval_x_train = self.x_train.resample(f"{interval}min").first()
+            interval_y_train = self.y_train.resample(f"{interval}min").first()
 
             # engineer the lagged features
-            interval_x_train = self.feature_engineering(interval_x_train,interval_y_train)
+            interval_x_train = self.feature_engineering(interval_x_train,interval_y_train,interval)
 
             # store the models
             self.train_and_save(interval_x_train,interval_y_train,interval)
 
-
+            # show results
+            print("Models created:", len(self.models))
+                
     def train_and_save(
               self,
               interval_x_train:pd.DataFrame,
               interval_y_train:pd.Series, 
               interval:int
               ):
+            
+            # Create a fresh model for this interval
+            model = clone(self.model)
             # fit the blank model to the data
-            self.model.fit(interval_x_train, interval_y_train)
+            model.fit(interval_x_train, interval_y_train)
 
             # save to dict
-            self.models[f'{interval}_interval_model'] = self.model
+            self.models[f'{interval}_interval_model'] = model
+            
 
     def feature_engineering(
               self, 
@@ -87,6 +94,7 @@ class DirModelling:
 
     def create_multi_step_forecast(self) -> dict:
          self.create_intervals()
+         print(self.models.items())
          return self.models
 
          
