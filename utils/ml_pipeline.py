@@ -1,8 +1,9 @@
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split, TimeSeriesSplit
-from sklearn.metrics import mean_squared_error, r2_score
+from sklearn.metrics import mean_squared_error, r2_score, mean_absolute_percentage_error
 from sklearn.base import BaseEstimator, clone # to clone incoming models in our functions
+from sklearn.preprocessing import StandardScaler
 
 def train_val_test_split(df:pd.DataFrame) -> dict:
     """
@@ -168,6 +169,7 @@ def get_predictions_and_scores(
     scores = {
         "r2": r2_score(_y_test_, predictions),
         "mse": mean_squared_error(_y_test_, predictions),
+        "mape":mean_absolute_percentage_error(_y_test_,predictions)
     }
     return predictions, scores
 
@@ -231,3 +233,17 @@ def create_model_analysis(
     return model_analysis
 
 
+def scale_the_data(train:pd.DataFrame, val:pd.DataFrame, test:pd.DataFrame) -> tuple:
+    sc = StandardScaler()
+    scaled_train = sc.fit_transform(train.values.reshape(-1,1))
+    scaled_val = sc.transform(val.values.reshape(-1,1))
+    scaled_test = sc.transform(val.values.reshape(-1,1))
+
+    return (
+        scaled_train, scaled_val, scaled_test, sc
+    )
+
+def sensor_status_transformation(data:pd.DataFrame):
+    # change the data type of sensor status into 1 and 0
+    data['Sensor_Status'] = data['Sensor_Status'].apply(lambda x: 1 if x=='On' else 0)
+    return data

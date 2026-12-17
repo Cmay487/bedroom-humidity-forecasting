@@ -1,7 +1,10 @@
 import pandas as pd
 import numpy as np
 from sklearn.base import BaseEstimator, clone # to clone incoming models in our functions
-
+import seaborn as sns
+import matplotlib.pyplot as plt
+from utils.ml_pipeline import ts_cross_validation
+from utils.config import title_params
 
 class DirModel:
     def __init__(self, model: BaseEstimator, intervals:int=15, **kwargs):
@@ -14,13 +17,14 @@ class DirModel:
         # extract train and test
         self.x_train = kwargs.get("x_train")
         self.y_train = kwargs.get("y_train")
-     #    self.x_val = kwargs.get("x_val")
-     #    self.y_val = kwargs.get("y_val")
-     #    self.x_test = kwargs.get("x_test")
-     #    self.y_test = kwargs.get("y_test")
+
 
         # establish if we are running cv
         self.cv = kwargs.get("cross_validation", False) # true/false
+        self.cv_stats = kwargs.get("cv_stats", False) # true/false
+
+        if self.cv_stats:
+             self.stats_dict = dict()
 
         # add catch when train is not provided 
         if self.x_train is None or self.y_train is None:
@@ -81,7 +85,7 @@ class DirModel:
           palette = sns.color_palette("muted", 15)
 
           fig, axes = plt.subplots(
-                    nrows=2,
+                    nrows=3,
                     ncols=1,
                     figsize=(12, 6),
                     sharex=True,
@@ -89,25 +93,17 @@ class DirModel:
                )
 
           # plots
-          sns.lineplot(
-               data=model_analysis_df,
-               x='fold',
-               y='r2',
-               hue=model_analysis_df.index, 
-               palette=palette,
-               marker='o',
-               ax=axes[0]
-          )
+          for idx, i in enumerate(['r2','rmse','mape']):
+               sns.lineplot(
+                    data=results_df,
+                    x='fold',
+                    y=i,
+                    hue=results_df.index, 
+                    palette=palette,
+                    marker='o',
+                    ax=axes[idx]
+               )
 
-          sns.lineplot(
-               data=model_analysis_df, 
-               x='fold', 
-               y='rmse',
-               hue=model_analysis_df.index, 
-               palette=palette,
-               marker='o',
-               ax=axes[1]
-          )
 
           # make final adjustments to plots
           self.adjust_the_plots(axes)
@@ -124,11 +120,15 @@ class DirModel:
           ).reset_index(level='fold')
 
           return model_analysis_df
-    
+
     def adjust_the_plots(self,axes:object):
           
           # set title
-          plt.suptitle('Humidity Forecast Results');
+          plt.suptitle(
+               'Humidity Forecast Results',
+               **title_params
+               );
+          
           axes[0].ticklabel_format(style='plain', axis='y', useOffset=False)
           # adjust the legend to 1 legend and 
           # adjust the y-labels
@@ -143,7 +143,8 @@ class DirModel:
                          borderaxespad=0
                     )
                elif ax.get_legend() is not None:
-                    ax.set_ylabel('RMSE');
+                    y = "RMSE" if i==1 else "MAPE"
+                    ax.set_ylabel(y);
                     ax.get_legend().remove()
                     ax.set_xlabel('Fold');
 
@@ -160,6 +161,7 @@ class DirModel:
             
             # Create a fresh model for this interval
             model = clone(self.model)
+
             # fit the blank model to the data
             model.fit(interval_x_train, interval_y_train)
 
@@ -219,11 +221,35 @@ class DirModel:
         return (
              interval_x_train.loc[valid_idx].copy(), interval_y_train.loc[valid_idx].copy()
         )
+    
+    def get_cv_stats(self):
+        results_df = self.extract_cv_results_from_dict()
+        # print the stats of the fold
+        for score in ['rmse', 'r2','mape']:
+            stats_results = (
+                results_df
+                .groupby(results_df.index)[score]
+                .agg(['mean', 'std', 'min', 'max'])
+            )
+            # label the type of score
+            stats_results['score'] = score
 
+            # store in dict
+            self.stats_dict[score] = stats_results
+           
     def create_multi_step_forecast(self) -> dict:
+         # run the interval training for multi-step forecasting
          self.create_intervals()
           
          # show results
          print("Models created:", len(self.out_dict))
-         
-         return self.out_dict
+         if self.get_cv_stats:
+              # calculate the fold stats
+              self.get_cv_stats()
+
+              # return 2 outputs
+              return self.out_dict, self.stats_dict
+         else:
+            # just return the dict
+            return self.out_dict
+    
