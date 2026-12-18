@@ -106,8 +106,7 @@ class DirModel:
           results_df, model_analysis_df, model = ts_cross_validation(
                interval_x_train, 
                interval_y_train, 
-               self.model, 
-               features
+               self.model
                )
 
           # save results
@@ -201,6 +200,7 @@ class DirModel:
           # adjust the legend to 1 legend and 
           # adjust the y-labels
           for i, ax in enumerate(axes):
+               ax.grid(False)
                if i == 0:
                     # set y labels
                     ax.set_ylabel('R2');
