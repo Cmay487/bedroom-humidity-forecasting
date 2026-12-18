@@ -84,7 +84,6 @@ def ts_cross_validation(
     x_train: pd.DataFrame,
     y_train: pd.Series,
     model: BaseEstimator,
-    features: list[str],
     n_splits: int = 5
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
@@ -118,16 +117,18 @@ def ts_cross_validation(
 
     for fold, (train_index, test_index) in enumerate(tscv.split(x_train), start=1):
         # time-ordered subsets -> no leakage
-        _x_train_ = x_train[features].iloc[train_index]
-        _x_test_ = x_train[features].iloc[test_index]
+        _x_train_ = x_train.iloc[train_index]
+        _x_test_ = x_train.iloc[test_index]
         _y_train_ = y_train.iloc[train_index]
         _y_test_ = y_train.iloc[test_index]
 
         # scale the data
         sc = StandardScaler()
 
-        scaled_x_train, scaled_y_train = sc.fit_transform(_x_train_), sc.fit_transform(_y_train_)
-        scaled_x_test, scaled_y_test = sc.transform(_x_test_), sc.fit_transform(_y_test_)
+        scaled_x_train = sc.fit_transform(_x_train_)
+        scaled_x_test = sc.transform(_x_test_)
+        scaled_y_train = sc.fit_transform(_y_train_)
+        scaled_y_test = sc.transform(_y_test_)
 
 
         # fresh, unfitted copy of the model for every fold
@@ -172,19 +173,18 @@ def get_predictions_and_scores(
         Training R-squared, test R-squared, and test mean squared error.
     """
     scaled_predictions = np.asarray(model.predict(_x_test_))
+    y_test_unscaled = sc.inverse_transform(pd.DataFrame(_y_test_))
 
     #turn predictions back to original form
-    predictions = sc.inverse_transform(scaled_predictions)
-    y_original = sc.inverse_transform(_y_test_)
+    predictions = sc.inverse_transform(pd.DataFrame(scaled_predictions))
 
     # save our scores in dict
     scores = {
-        "r2": r2_score(_y_test_, predictions),
-        "mse": mean_squared_error(_y_test_, predictions),
-        "mape":mean_absolute_percentage_error(_y_test_,predictions)
+        "r2": r2_score(y_test_unscaled, predictions),
+        "mse": mean_squared_error(y_test_unscaled, predictions),
+        "mape":mean_absolute_percentage_error(y_test_unscaled,predictions)
     }
     return predictions, scores
-
 
 def create_results(
     fold: int, actual_data: pd.Series, prediction: np.ndarray
