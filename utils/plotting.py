@@ -368,6 +368,71 @@ def define_subplots(nrows:int, ncols:int, share_xaxis=False) -> object:
     )
     return fig, axes
 
+def plot_cv_stats(data_dict:dict, stat_type:str="mean"):
+
+    if stat_type not in ['mean','std']:
+        raise ValueError("Please select mean or std")
+    
+
+    # extract the data from dict
+    mape = data_dict['mape']
+    rmse = data_dict['rmse']
+
+    # sort data
+    mape.sort_values(by=stat_type,ascending=True,inplace=True)
+    rmse.sort_values(by=stat_type,ascending=True,inplace=True)
+
+    # define plot objects
+    fig, axes = plt.subplots(
+        nrows=2,
+        ncols=1, 
+        figsize=(12,8),
+        sharex=True
+    );
+
+    # plotting
+    for idx, df in enumerate([mape,rmse]):
+        sns.barplot(
+            data=df,
+            y=stat_type,
+            x=df.index,
+            ax=axes[idx],
+            color='green',
+            alpha=0.5
+        );
+
+    # plot cleaning
+    cv_stats_plot_tidyup(axes,fig,stat_type)
+    
+def cv_stats_plot_tidyup(axes:object, fig:object, stat_type:str) -> None:
+    
+    for i in range(2):
+        label = "MAPE" if i == 0 else "RMSE"
+        axes[i].set_ylabel(label)
+    
+    for ax in fig.axes:
+        ax.tick_params(axis='x', labelrotation=45)
+        ax.tick_params(axis='y', labelleft=False)
+        ax.grid(False)
+        for container in ax.containers:
+            ax.bar_label(
+                container,
+                fmt='%.3f',
+                padding=3,
+                fontweight='bold'
+            )
+    plt.suptitle(
+        f"Multi-Step Forecasting CV Results Stats - {stat_type.upper()}",
+        **title_params
+    )
+
+    axes[1].set_xlabel(
+        "Model",
+        fontsize=12
+    )
+    sns.despine()
+    plt.tight_layout();
+
 def save_image(file_name:str, fig:object):
     
     fig.savefig(f"plots/{file_name}.png", dpi=300, bbox_inches="tight")
