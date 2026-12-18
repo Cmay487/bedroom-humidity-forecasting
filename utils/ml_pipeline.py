@@ -85,7 +85,7 @@ def ts_cross_validation(
     y_train: pd.Series,
     model: BaseEstimator,
     features: list[str],
-    n_splits: int = 5,
+    n_splits: int = 5
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Expanding-window time series cross-validation.
@@ -123,12 +123,19 @@ def ts_cross_validation(
         _y_train_ = y_train.iloc[train_index]
         _y_test_ = y_train.iloc[test_index]
 
+        # scale the data
+        sc = StandardScaler()
+
+        scaled_x_train, scaled_y_train = sc.fit_transform(_x_train_), sc.fit_transform(_y_train_)
+        scaled_x_test, scaled_y_test = sc.transform(_x_test_), sc.fit_transform(_y_test_)
+
+
         # fresh, unfitted copy of the model for every fold
         fold_model = clone(model)
-        fold_model.fit(_x_train_, _y_train_)
+        fold_model.fit(scaled_x_train, scaled_y_train)
 
         predictions, scores = get_predictions_and_scores(
-            fold_model, _x_test_, _y_test_
+            fold_model, scaled_x_test, scaled_y_test, sc
         )
 
         model_analysis = create_model_analysis(model_analysis, fold, scores)
@@ -143,6 +150,7 @@ def get_predictions_and_scores(
     model: BaseEstimator,
     _x_test_: pd.DataFrame,
     _y_test_: pd.Series,
+    sc:StandardScaler
 ) -> tuple[np.ndarray, dict[str, float]]:
     """
     Generate predictions and calculate model scores.
@@ -163,7 +171,11 @@ def get_predictions_and_scores(
     scores : dict[str, float]
         Training R-squared, test R-squared, and test mean squared error.
     """
-    predictions = np.asarray(model.predict(_x_test_))
+    scaled_predictions = np.asarray(model.predict(_x_test_))
+
+    #turn predictions back to original form
+    predictions = sc.inverse_transform(scaled_predictions)
+    y_original = sc.inverse_transform(_y_test_)
 
     # save our scores in dict
     scores = {
@@ -245,6 +257,7 @@ def scale_the_data(
         scaled_train, scaled_val, scaled_test = (
         sensor_status_transformation(train),sensor_status_transformation(val), sensor_status_transformation(test)
         )
+        
 
     # initiate the scaler
     sc = StandardScaler()
@@ -278,4 +291,18 @@ def preserve_data_columns(data:pd.DataFrame, columns:list[str], index:pd.Series)
 def sensor_status_transformation(data:pd.DataFrame):
     # change the data type of sensor status into 1 and 0
     data['Sensor_Status'] = data['Sensor_Status'].apply(lambda x: 1 if x=='On' else 0)
+    return data
+
+
+def time_feature(data:pd.DataFrame) -> pd.DataFrame:
+    # time features
+    data["month_sin"] = np.sin(2 * np.pi * (data.index.month - 1) / 12)
+    data["month_cos"] = np.cos(2 * np.pi * (data.index.month- 1) / 12)
+
+    # minute feature
+    minute_of_day = data.index.hour * 60 + data.index.minute
+
+    data["mod_sin"] = np.sin(2 * np.pi * minute_of_day / 1440)
+    data["mod_cos"] = np.cos(2 * np.pi * minute_of_day / 1440)
+    
     return data

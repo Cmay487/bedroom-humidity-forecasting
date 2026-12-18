@@ -287,7 +287,86 @@ def plot_relationships(
     # save the image
     save_image(saved_name, fig)
 
+def plot_cv_results(
+        results_df:pd.DataFrame,
+        model_analysis_df:pd.DataFrame,
+        nrows:int=3,
+        ncols:int=1,
+        **kwargs):
 
+    # get kwarg
+    sharex = kwargs.get("share_x",False)
+    suptitle = kwargs.get("suptitle","Humidity Forecast Result")
+    x_label = kwargs.get("x_label","Fold")
+    y_label = kwargs.get("y_label","RMSE")
+    save_file_name = kwargs.get("file_name",None)
+
+    fig, axes = define_subplots(
+        nrows=nrows,
+        ncols=ncols,
+        share_xaxis=sharex
+    )
+  
+    # loop to get 2 y values -> time series results
+    for i in range(2):
+        y_label = "Actual" if i==0 else "Forecast"
+        y = "actual" if i==0 else "prediction"
+        colour = "grey" if y_label == "Actual" else 'green'
+        alpha = 0.7 if y_label == "Actual" else 1
+        sns.lineplot(
+            data=results_df, 
+            x=results_df.index,
+            y=y,
+            label=y_label,
+            color=colour,
+            linestyle='-',
+            alpha=alpha,
+            ax=axes[0]
+        )
+
+    for i in range(1,3):
+        # model analysis - cv
+        y = "r2" if i==1 else "rmse"
+        sns.lineplot(
+            data=model_analysis_df, 
+            x=model_analysis_df.index, 
+            y=y, 
+            color="green", 
+            marker='o',
+            ax=axes[i]
+        )
+    
+    axes[1].ticklabel_format(
+        style='plain',
+        axis='y',
+        useOffset=False
+    )
+
+    plt.suptitle(
+        suptitle,
+        **title_params
+    );
+
+    axes[0].set_xlabel(x_label);
+    axes[0].set_ylabel(y_label);
+    sns.despine()
+    plt.tight_layout()
+    plt.legend();
+
+    # save image
+    if not save_file_name is None:
+        save_image(file_name=save_file_name, fig=fig)
+
+
+
+def define_subplots(nrows:int, ncols:int, share_xaxis=False) -> object:
+    fig, axes = plt.subplots(
+        nrows,
+        ncols,
+        figsize=(14,10),
+        sharex=share_xaxis
+    )
+    return fig, axes
 
 def save_image(file_name:str, fig:object):
     
