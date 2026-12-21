@@ -84,7 +84,8 @@ def ts_cross_validation(
     x_train: pd.DataFrame,
     y_train: pd.Series,
     model: BaseEstimator,
-    n_splits: int = 5
+    n_splits: int = 5,
+    gap:int=0
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Expanding-window time series cross-validation.
@@ -113,7 +114,7 @@ def ts_cross_validation(
     """
     model_analysis = []
     time_series_analysis = []
-    tscv = TimeSeriesSplit(n_splits=n_splits)
+    tscv = TimeSeriesSplit(n_splits=n_splits, gap=gap)
 
     for fold, (train_index, test_index) in enumerate(tscv.split(x_train), start=1):
         # time-ordered subsets -> no leakage
@@ -123,12 +124,13 @@ def ts_cross_validation(
         _y_test_ = y_train.iloc[test_index]
 
         # scale the data
-        sc = StandardScaler()
+        x_sc = StandardScaler()
+        y_sc = StandardScaler()
 
-        scaled_x_train = sc.fit_transform(_x_train_)
-        scaled_x_test = sc.transform(_x_test_)
-        scaled_y_train = sc.fit_transform(_y_train_)
-        scaled_y_test = sc.transform(_y_test_)
+        scaled_x_train = x_sc.fit_transform(_x_train_)
+        scaled_x_test = x_sc.transform(_x_test_)
+        scaled_y_train = y_sc.fit_transform(_y_train_)
+        scaled_y_test = y_sc.transform(_y_test_)
 
 
         # fresh, unfitted copy of the model for every fold
@@ -136,7 +138,7 @@ def ts_cross_validation(
         fold_model.fit(scaled_x_train, scaled_y_train)
 
         predictions, scores = get_predictions_and_scores(
-            fold_model, scaled_x_test, scaled_y_test, sc
+            fold_model, scaled_x_test, scaled_y_test, y_sc
         )
 
         model_analysis = create_model_analysis(model_analysis, fold, scores)
