@@ -94,7 +94,7 @@ class DirectModelFramework:
 
             # save the results
             self.out_dict[f"interval_{interval}"] = {
-                "DT":fold_model, 
+                "model":fold_model, 
                 "time_series_results":time_series_analysis_df,
                 "model_results":model_analysis_df,
                 "x":x_h,
